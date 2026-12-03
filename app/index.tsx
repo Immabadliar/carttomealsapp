@@ -1,3 +1,4 @@
+import type {User} from '@supabase/supabase-js'
 import {useEffect,useRef,useState} from 'react'
 import {
   AccessibilityInfo, ActionSheetIOS, Alert, AppState, Image, KeyboardAvoidingView, Linking, Pressable,
@@ -20,9 +21,9 @@ import {appleLogin,cloud,invoke} from '../core/cloud'
 import type {PlanAction} from '../core/cloud'
 import {developerEnabled,useProSession} from '../core/pro-session'
 import type {PurchaseOutcome} from '../core/pro-session'
-import {Action,BottomTabs,Footer,OrDivider,Row,Section,Wordmark,palette,typography,uiStyles} from '../core/ui'
+import {Action,BottomTabs,Footer,Feedback,Skeleton,OrDivider,Row,Section,Wordmark,palette,typography,uiStyles} from '../core/ui'
 import type {Plan} from '../core/model'
-import {emptyWorkspace as initial,readWorkspace} from '../core/workspace'
+import {emptyWorkspace as initial,entryScreen,readWorkspace} from '../core/workspace'
 import type {Workspace as State} from '../core/workspace'
 import {statusForAccount} from '../core/billing'
 import {finishSignupOnboarding,hasSignupOnboarding,rememberSignup} from '../core/onboarding'
@@ -37,7 +38,7 @@ const vision = requireOptionalNativeModule<{crop?:(uri:string,x:number,y:number,
 const exampleMeals=generate(inventory(fixture),catalog,2,'dinner')
 const color=palette
 const scopeName = (scope:Scope) => ({dinner:'Dinners',lunch:'Lunches',breakfast:'Breakfasts',all:'Meals'})[scope]
-type Screen = 'welcome'|'onboarding'|'example'|'capture'|'review'|'results'|'meal'|'saved'|'settings'|'account'|'support'|'developer'|'demo-controls'
+type Screen = 'welcome'|'onboarding'|'example'|'capture'|'review'|'results'|'meal'|'saved'|'settings'|'auth'|'account'|'support'|'developer'|'demo-controls'
 function Button({label,action,selected,disabled,primary=false}:{label:string;action:()=>void;selected?:boolean;disabled?:boolean;primary?:boolean}) {
   return <Action label={label} onPress={action} kind={selected!==undefined?'choice':primary?'primary':'secondary'} selected={selected} disabled={disabled}/>
 }
@@ -80,6 +81,10 @@ export default function CartMenu() {
   const focused=useIsFocused()
   const [fontReady] = useFonts({MaterialSymbolsRounded:require('../assets/MaterialSymbolsRounded.ttf')})
   const [user,setUser] = useState<string|null>(null)
+  const sessionUser=useRef<User|null>(null)
+  const [authReady,setAuthReady]=useState(!cloud)
+  const [workspaceError,setWorkspaceError]=useState(false)
+  const [workspaceAttempt,retryWorkspace]=useState(0)
   const [state,setState] = useState<State>(initial)
   const [loaded,setLoaded] = useState('')
   const [screen,setScreen] = useState<Screen>('welcome')
@@ -106,6 +111,8 @@ export default function CartMenu() {
   const [exampleIndex,setExampleIndex] = useState(-1)
   const [focusUncertain,setFocusUncertain]=useState<string|null>(null)
   const [uncertainImages,setUncertainImages] = useState<Record<string,string>>({})
+  const scanInProgress=useRef(false)
+  const workspaceEpoch=useRef(0)
   const scanHashes=useRef(new Set<string>())
   const [indexed,indexMeal] = useState(0)
   const [portions,setPortions] = useState('')
@@ -134,14 +141,21 @@ export default function CartMenu() {
   useEffect(()=>{
     if (!cloud) return
     const sub = cloud.auth.onAuthStateChange((_event,session)=>{
-      const next=session?.user.id??null
-      if(currentSession.current!==next)promptedUser.current=null
+      sessionUser.current=session?.user??null
+      const next=sessionUser.current?.id??null
+      if(currentSession.current!==next){
+        promptedUser.current=null
+        setEntitlement(null)
+      }
       currentSession.current=next
-      setUser(next)
+      setUser(next);setAuthReady(true)
     })
     return ()=>sub.data.subscription.unsubscribe()
   },[])
   useEffect(()=>{
+    if(!authReady)return
+    workspaceEpoch.current++
+    const account=!demo&&sessionUser.current?.id===user?sessionUser.current:null
     let alive = true
     void storage.getItem(storageKey).then(async raw=>{
       if (!alive) return
@@ -155,8 +169,6 @@ export default function CartMenu() {
           }catch{return false}
         })
       }
-      const session=!demo&&user?await cloud?.auth.getSession():undefined
-      const account=session?.data.session?.user
       const accountAge=account?Date.now()-Date.parse(account.created_at):Infinity
       const newAppleAccount=account?.app_metadata.provider==='apple'&&accountAge>=0&&accountAge<5*60_000
       if(!next.onboarded&&newAppleAccount&&account?.email)await rememberSignup(account.email).catch(()=>{})
@@ -164,26 +176,31 @@ export default function CartMenu() {
       if(!alive)return
       setImages([]);setItems([]);setUncertainImages({});setFocusUncertain(null);scanHashes.current.clear()
       setState(next)
-      setScreen(needsOnboarding?'onboarding':demo||user?'capture':'welcome')
+      setScreen(entryScreen(next,!!user||demo,needsOnboarding))
+      setWorkspaceError(false)
       setLoaded(storageKey)
-    })
+    }).catch(()=>{if(alive)setWorkspaceError(true)})
     return ()=>{alive=false}
-  },[storageKey,user,demo])
+  },[storageKey,user,demo,authReady,workspaceAttempt])
   useEffect(()=>{
     if(demo||!user||!focused)return
     let alive=true
-    const verify=()=>void statusForAccount().then(status=>{
-      if(alive)setEntitlement({user,state:status.active?'active':'locked'})
-    },()=>{if(alive)setEntitlement({user,state:'error'})})
+    let check=0
+    const verify=()=>{
+      const attempt=++check
+      void statusForAccount(user).then(status=>{
+        if(alive&&attempt===check)setEntitlement({user,state:status.active?'active':'locked'})
+      },()=>{if(alive&&attempt===check)setEntitlement({user,state:'error'})})
+    }
     verify()
     const sub=AppState.addEventListener('change',next=>{if(next==='active')verify()})
     return()=>{alive=false;sub.remove()}
   },[demo,user,focused,entitlementAttempt])
   useEffect(()=>{
-    if(demo||!user||!focused||screen!=='capture'||loaded!==storageKey||entitlement?.user!==user||entitlement.state!=='locked'||promptedUser.current===user)return
+    if(demo||!user||!focused||screen!=='capture'||loaded!==storageKey||entitlement?.user!==user||entitlement.state==='active'||promptedUser.current===user)return
     let alive=true
-    void storage.getItem('cartmenu.pending-purchase').then(intent=>{
-      if(!alive)return
+    void storage.getItem('cartmenu.pending-purchase').catch(()=>null).then(intent=>{
+      if(!alive||currentSession.current!==user)return
       promptedUser.current=user
       flow.open({intent,gate:true,finish:finishMemberEntry,activation:()=>{if(currentSession.current===user)setEntitlement({user,state:'active'})}})
     }).catch(()=>{})
@@ -310,9 +327,9 @@ export default function CartMenu() {
     go('capture')
   }
   function openPro(gate=false,signup=false){
-    flow.open({gate,signup,finish:gate?finishMemberEntry:()=>{},activation:gate?()=>{
-      const account=currentSession.current
-      if(account)setEntitlement({user:account,state:'active'})
+    const account=currentSession.current
+    flow.open({gate,signup,finish:gate?finishMemberEntry:()=>{},activation:gate&&account?()=>{
+      if(currentSession.current===account)setEntitlement({user:account,state:'active'})
     }:undefined})
   }
   function buildPlan(detected:Item[]){
@@ -379,25 +396,31 @@ export default function CartMenu() {
     go('capture')
   }
   async function analyze(){
-    if(busy||!queued.length||(!paid&&!demo))return
+    if(scanInProgress.current||busy||!queued.length||(!paid&&!demo))return
+    scanInProgress.current=true
+    const epoch=workspaceEpoch.current
+    const sameWorkspace=()=>workspaceEpoch.current===epoch&&currentSession.current===user
+    const hashes=new Set(scanHashes.current)
+    const newCrops:string[]=[]
+    const incoming:string[]=[]
     const uris=queued
     const append=!!extending||images.length>0
     setBusy(true);setNotice('')
     try{
-      const incoming:string[]=[]
       const sources:Record<string,string>={}
       let detected=append?[...(state.plans.find(plan=>plan.id===extending)?.items??items)]:[]
       let inspected=0
       for(const uri of uris){
+        if(!sameWorkspace())return
         const copy=new File(Paths.cache,`cartmenu-capture-${Crypto.randomUUID()}.${new File(uri).extension.replace('.','')||'jpg'}`)
         try{
           new File(uri).copy(copy)
           const bytes=await copy.base64()
           const signature=await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256,bytes)
-          if(scanHashes.current.has(signature)){cleanup([copy.uri]);continue}
+          if(hashes.has(signature)){cleanup([copy.uri]);continue}
           const scan=vision?.scan?await vision.scan(copy.uri):vision?.recognize?{text:await vision.recognize(copy.uri),visual:[],hash:signature}:null
           if(!scan){cleanup([copy.uri]);continue}
-          scanHashes.current.add(signature)
+          hashes.add(signature)
           inspected++
           incoming.push(copy.uri)
           const found=recognizeItems(scan.text,scan.visual)
@@ -405,13 +428,16 @@ export default function CartMenu() {
             const name=canonical(item.name)
             const bounds=scan.visual.find(entry=>canonical(entry.name.replaceAll('_',' '))===name)?.bounds
             const crop=bounds&&vision?.crop?await vision.crop(copy.uri,...bounds).catch(()=>null):null
-            if(crop)scanCrops.current.push(crop)
+            if(crop)newCrops.push(crop)
             sources[name]=crop??copy.uri
           }
           detected=mergeRecognized(detected,found)
         }catch{cleanup([copy.uri])}
-        finally{cleanup([uri])}
       }
+      if(!sameWorkspace())return
+      cleanup(uris)
+      scanHashes.current=hashes
+      scanCrops.current.push(...newCrops)
       setQueued([])
       if(!inspected){setNotice(vision?'No new photos were read. Try another angle or use a clear screenshot.':'Update Cart Menu to scan these images.');return}
       if(!append)cleanup(images)
@@ -425,7 +451,10 @@ export default function CartMenu() {
       if(detected.length){buildPlan(detected);return}
       setNotice('No groceries recognized. Try a closer photo of the groceries or a screenshot showing package sizes.')
     }catch{setNotice('Could not read those images. Try again or choose different photos.')}
-    finally{setBusy(false)}
+    finally{
+      if(!sameWorkspace())cleanup([...incoming,...newCrops])
+      scanInProgress.current=false;setBusy(false)
+    }
   }
   function changeHousehold(household:number){
     setState(old=>({...old,household}))
@@ -535,15 +564,16 @@ export default function CartMenu() {
   }
   async function signOut(remove:boolean) {
     const response = remove ? await invoke<{manualAppleRevocation:boolean}>('account',{action:'delete'}) : null
-    await cloud?.auth.signOut({scope:'local'})
+    const result=await cloud?.auth.signOut({scope:'local'})
+    if(result?.error)throw new Error('Couldn’t sign out. Check your connection and try again.')
     if(remove&&user){
       cleanup(queued)
       await storage.removeItem(storageKey)
     }
-    await storage.removeItem('cartmenu.pending-import')
-    currentSession.current=null
-    setUser(null);setMessage(remove?'Account deleted.':'Signed out.')
-    await storage.removeItem('cartmenu.pending-purchase').catch(()=>{})
+    currentSession.current=null;sessionUser.current=null;promptedUser.current=null
+    setEntitlement(null);setUser(null);go('welcome')
+    setMessage(remove?'Account deleted.':'Signed out.')
+    await Promise.allSettled([storage.removeItem('cartmenu.pending-import'),storage.removeItem('cartmenu.pending-purchase')])
     if(response?.manualAppleRevocation)Alert.alert('Remove Apple sign-in access','You can remove Cart Menu under Settings → Apple Account → Sign in with Apple.',[{text:'Done'},{text:'Open Apple Account',onPress:()=>void Linking.openURL('https://account.apple.com/')}])
   }
   const available = current?.meals.filter(entry=>!entry.cooked)??[]
@@ -552,17 +582,27 @@ export default function CartMenu() {
   const navIcons = {capture:'\ue145',saved:'\ue866',settings:'\ue8b8'}
   const back = (destination:Screen) => <Button label="‹ Back" action={()=>{setNotice('');go(destination)}} />
   function openAccount(from:Screen,mode:'signin'|'signup'='signin') {
-    setAuthMode(mode);setAccountBack(from);setNotice('');go('account')
+    setNotice('')
+    if(user&&from==='welcome'){go('capture');return}
+    setAuthMode(mode);setAccountBack(from);go(user?'account':'auth')
   }
   const mealRows = (plan:Plan) => plan.meals.map((entry,i)=><Row key={i} title={catalog.find(recipe=>recipe.id===entry.recipeId)?.name??'Meal'} meta={entry.cooked?'Cooked':'Serves '+entry.servings} onPress={()=>openMeal(i)}/>)
-  if(loaded!==storageKey)return <SafeAreaView style={styles.root}><Copy>Opening Cart Menu…</Copy></SafeAreaView>
-  if(!paid&&!demo&&screen!=='welcome'&&screen!=='account'&&screen!=='onboarding'&&screen!=='example')return <SafeAreaView style={styles.root}>
+  if(!authReady||loaded!==storageKey)return <SafeAreaView style={styles.root}><View style={styles.locked}>
+    <Wordmark/>
+    {workspaceError?<>
+      <Feedback error>Cart Menu couldn’t open your saved workspace. Try again.</Feedback>
+      <Action label="Retry opening Cart Menu" kind="primary" onPress={()=>{setWorkspaceError(false);retryWorkspace(value=>value+1)}}/>
+    </>:<Skeleton label="Opening Cart Menu"/>}
+  </View></SafeAreaView>
+  if(!paid&&!demo&&screen!=='welcome'&&screen!=='auth'&&screen!=='account'&&screen!=='onboarding'&&screen!=='example')return <SafeAreaView style={styles.root}>
     <View style={styles.locked}><Wordmark/><Title>Cart Menu Pro</Title>
-      <Copy>{entitlement?.state==='error'?'We couldn’t check your subscription.':entitlement?.state==='locked'?'Subscribe or restore a purchase to use Cart Menu.':'Checking your subscription…'}</Copy>
-      {entitlement?.state==='error'&&<Action label="Try again" kind="primary" onPress={()=>retryEntitlement(old=>old+1)}/>}
-      {entitlement?.state==='locked'&&<Action label="View subscription" kind="primary" onPress={()=>openPro(true)}/>}
+      {entitlement?.user!==user?<Skeleton label="Checking your subscription" compact/>:entitlement?.state==='error'?
+        <Feedback error>Cart Menu couldn’t check your subscription. You can open the paywall or retry the check.</Feedback>:
+        <Copy>Subscribe or restore a purchase to use Cart Menu.</Copy>}
+      {user&&<Action label="View subscription" kind="primary" onPress={()=>{promptedUser.current=user;openPro(true)}}/>}
+      {entitlement?.state==='error'&&<Action label="Retry subscription check" kind="text" onPress={()=>{setEntitlement(null);retryEntitlement(old=>old+1)}}/>}
       {__DEV__&&<Action label="Demo bypass" kind="text" onPress={flow.bypass}/>}
-      <Action label={user?'Account':'Sign in'} kind="text" onPress={()=>openAccount(user?'capture':'welcome')}/>
+      <Action label={user?'Manage account':'Sign in'} kind="text" onPress={()=>openAccount(user?'capture':'welcome')}/>
     </View>
   </SafeAreaView>
   if(screen==='welcome')return <SafeAreaView style={styles.root}>
@@ -572,7 +612,7 @@ export default function CartMenu() {
         <Title>Welcome to Cart Menu</Title>
         <View style={styles.welcomeActions}>
           <Action label="Create account" kind="primary" onPress={()=>openAccount('welcome','signup')}/>
-          <Action label="Sign in" onPress={()=>openAccount('welcome')}/>
+          <Action label={user?'Continue to Cart Menu':'Sign in'} onPress={()=>openAccount('welcome')}/>
           <OrDivider/>
           <AppleContinue onPress={()=>void run(appleLogin)}/>
           {!!message&&<Text accessibilityLiveRegion="polite" style={styles.notice}>{message}</Text>}
@@ -747,27 +787,34 @@ export default function CartMenu() {
           </Section>
           <Action label="Reset local test data" kind="danger" onPress={()=>Alert.alert('Reset local test data?','This removes the plans in this development workspace.',[{text:'Cancel',style:'cancel'},{text:'Reset',style:'destructive',onPress:()=>{beginScan();flow.setScenario(null);setState(initial);go('welcome')}}])}/>
         </>}
-        {screen==='account'&&<>{back(accountBack)}
-          {user?<><Title>Your account</Title><Copy>Signed in. Cloud plans sync when connected.</Copy>
-            <Button label="Sign out" action={()=>void run(()=>signOut(false))} disabled={busy}/>
-            <Button label="Delete account" disabled={busy} action={()=>Alert.alert('Delete account?','This removes your cloud plans.',[{text:'Cancel'},{text:'Delete account',style:'destructive',onPress:()=>void run(()=>signOut(true))}])}/>
-          </>:<AuthForm mode={authMode} enabled={!!cloud} guest={()=>go(accountBack)}/>}
+        {screen==='auth'&&<>
+          {user?<><Skeleton label="Opening your account"/><Action label="Continue to Cart Menu" kind="primary" onPress={()=>go('capture')}/></>:
+            <AuthForm mode={authMode} enabled={!!cloud} guest={()=>go(accountBack)}/>}
+        </>}
+        {screen==='account'&&user&&<>{back(accountBack)}
+          <Title>Your account</Title><Copy>Signed in. Cloud plans sync when connected.</Copy>
+          <Action label="Continue to Cart Menu" kind="primary" disabled={busy} onPress={()=>{setNotice('');go('capture')}}/>
+          <Action label="Sign out" kind="secondary" onPress={()=>void run(()=>signOut(false))} disabled={busy}/>
+          <Action label="Delete account" kind="danger" disabled={busy} onPress={()=>Alert.alert('Delete account?','This removes your cloud plans.',[{text:'Cancel',style:'cancel'},{text:'Delete account',style:'destructive',onPress:()=>void run(()=>signOut(true))}])}/>
         </>}
         {!!message&&<Text accessibilityLiveRegion="polite" style={styles.notice}>{message}</Text>}
         {screen==='results'&&message.startsWith('Free cloud plan limit')&&<Action kind="text" label="View Pro plans" onPress={()=>flow.open({finish:()=>{},activation:()=>void sync()})}/>}
         {state.queue.length>0&&<Copy>{`${state.queue.length} unsynced cloud ${state.queue.length===1?'change':'changes'}`}</Copy>}
       </ScrollView>
       {screen==='capture'&&<Footer>
-        {!!queued.length&&<Action label="Analyze cart" kind="primary" disabled={busy} onPress={()=>void analyze()}/>}
+        {!!queued.length&&<Action label={busy?'Analyzing photos…':'Analyze cart'} kind="primary" disabled={busy} onPress={()=>void analyze()}/>}
         <Action label={queued.length?'Add more photos':'Add photos'} kind={queued.length?'secondary':'primary'} onPress={choosePhotoSource} disabled={busy||queued.length>=8}/>
       </Footer>}
       {nav.some(destination=>destination===screen)&&<BottomTabs items={nav.map(key=>({key,label:key==='capture'?'New cart':key==='saved'?'Carts':'Settings',glyph:fontReady?navIcons[key]:''}))} active={screen as typeof nav[number]} onSelect={destination=>{if(destination===screen||busy)return;setNotice('');leaveCapture(destination)}}/>}
       {screen==='onboarding'&&<Footer><Action label="See an example" kind="primary" onPress={()=>{setExampleIndex(-1);go('example')}}/></Footer>}
-      {screen==='example'&&<Footer><Action label="Continue" kind="primary" onPress={()=>{
-        setState(old=>({...old,onboarded:true}))
-        void finishSignupOnboarding().catch(()=>{})
-        go('capture')
+      {screen==='example'&&<Footer><Action label="Continue to subscription" kind="primary" onPress={()=>{
+        if(user&&promptedUser.current===user&&!state.onboarded)return
+        const onboarded={...state,onboarded:true}
+        setState(onboarded)
         if(user)promptedUser.current=user
+        void storage.setItem(storageKey,JSON.stringify(onboarded))
+          .then(()=>finishSignupOnboarding()).catch(()=>{})
+        go('capture')
         openPro(true)
       }}/></Footer>}
       {screen==='results'&&current&&<Footer><Action label={current.localSaved?'Saved on this iPhone':'Save cart'} kind="primary" disabled={current.localSaved} onPress={saveCartOnPhone}/></Footer>}

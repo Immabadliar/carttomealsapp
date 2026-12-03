@@ -36,11 +36,11 @@ export async function appleLogin() {
     await invoke('account',{action:'apple-code',code:result.authorizationCode})
   }
 }
-export async function invoke<T>(fn: string, body: unknown, expectedUser?:string): Promise<T> {
+export async function invoke<T>(fn: string, body: unknown, expectedUser?:string,signal?:AbortSignal): Promise<T> {
   if (!cloud) throw new Error('Cloud connection unavailable.')
   const {data:{session}} = await cloud.auth.getSession()
   if(!session||(expectedUser&&session.user.id!==expectedUser))throw new Error('Sign in again to sync.')
-  const {data,error} = await cloud.functions.invoke(fn,{body:body as Record<string,unknown>,headers:{Authorization:'Bearer '+session.access_token}})
+  const {data,error} = await cloud.functions.invoke(fn,{signal,body:body as Record<string,unknown>,headers:{Authorization:'Bearer '+session.access_token}})
   if (error) {
     const details = await error.context?.json?.().catch(() => null)
     throw new Error(details?.error ?? 'Cloud request unavailable. Your local plan is still on this iPhone.')

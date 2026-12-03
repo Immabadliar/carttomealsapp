@@ -18,7 +18,7 @@ try{
   const bundles=readdirSync(path).filter(name=>name.endsWith('.hbc'))
   assert.equal(bundles.length,1,'Expected one production Hermes bundle.')
   const binary=readFileSync(join(path,bundles[0]))
-  for(const label of ['Demo controls','Demo bypass','Exit demo','Load sample cart','Reset local test data','Replay onboarding','Purchase outcome','Open paywall','Use App Store behavior','$3.99 per month','$29.99 per year','cartmenu.demo.guest'])
+  for(const label of ['Demo controls','Demo bypass','Exit demo','Load sample cart','Reset local test data','Replay onboarding','Purchase outcome','Open paywall','Use App Store behavior','$14.99 per month','$179.88 per year','cartmenu.demo.guest'])
     assert.equal(binary.includes(label),false,`Found development control in release bundle: ${label}`)
   if(existsSync('.env')){
     const configured=parseEnv(readFileSync('.env','utf8'))

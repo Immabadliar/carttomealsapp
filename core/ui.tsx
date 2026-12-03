@@ -16,6 +16,19 @@ export function Action({label,onPress,kind='secondary',disabled=false,selected}:
     <Text style={[styles.actionLabel,(kind==='primary'||selected)&&styles.light,kind==='text'&&styles.actionLink,kind==='danger'&&styles.danger]}>{selected?'✓  ':''}{label}</Text>
   </Pressable>
 }
+export function Feedback({children,error=false}:{children:ReactNode;error?:boolean}){
+  return <View style={[styles.feedback,error&&styles.feedbackError]}>
+    <Text accessibilityLiveRegion={error?'assertive':'polite'} style={[typography.body,error&&styles.feedbackErrorText]}>{children}</Text>
+  </View>
+}
+export function Skeleton({label,compact=false}:{label:string;compact?:boolean}){
+  return <View accessible accessibilityLabel={label} accessibilityState={{busy:true}}
+    style={[styles.skeleton,compact&&styles.skeletonCompact]}>
+    <View style={[styles.skeletonBar,{width:'52%',height:compact?16:26}]}/>
+    <View style={[styles.skeletonBar,{width:'74%'}]}/>
+    {!compact&&<View style={[styles.skeletonBar,{width:'100%',height:54,borderRadius:pillRadius}]}/>}
+  </View>
+}
 export function OrDivider(){
   return <View style={styles.divider} accessible accessibilityLabel="or">
     <View style={styles.rule}/><Text style={typography.detail}>or</Text><View style={styles.rule}/>
@@ -54,6 +67,10 @@ const styles=StyleSheet.create({
   action:{minHeight:52,justifyContent:'center',alignItems:'center',borderRadius:pillRadius,paddingVertical:10,paddingHorizontal:14,borderWidth:1,borderColor:palette.line,backgroundColor:palette.white},
   primary:{minHeight:54,borderColor:'#121212',backgroundColor:'#121212'},text:{borderWidth:0,backgroundColor:'transparent'},choice:{minHeight:44},chosen:{backgroundColor:'#121212',borderColor:'#121212'},
   actionLabel:{color:palette.ink,fontSize:16,fontWeight:'700',textAlign:'center'},actionLink:{color:palette.green},light:{color:palette.white},danger:{color:'#8D342C'},pressed:{opacity:0.55},
+  feedback:{padding:12,backgroundColor:palette.sage,borderRadius:12},
+  feedbackError:{backgroundColor:'#F6E5DF'},feedbackErrorText:{color:'#7B2F25'},
+  skeleton:{gap:14,paddingVertical:18},skeletonCompact:{minHeight:72,paddingHorizontal:16,borderRadius:pillRadius,backgroundColor:palette.white},
+  skeletonBar:{height:12,borderRadius:6,backgroundColor:palette.line},
   divider:{flexDirection:'row',alignItems:'center',gap:spacing.md,paddingVertical:spacing.xs},rule:{flex:1,height:StyleSheet.hairlineWidth,backgroundColor:palette.line},
   footer:{paddingHorizontal:24,paddingTop:12,paddingBottom:8,borderTopWidth:StyleSheet.hairlineWidth,borderColor:palette.line,backgroundColor:palette.paper,gap:4},
   row:{minHeight:62,borderRadius:12,overflow:'hidden',backgroundColor:'transparent',flexDirection:'row',alignItems:'center',gap:12,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:palette.line,paddingVertical:12},

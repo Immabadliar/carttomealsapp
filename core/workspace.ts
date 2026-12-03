@@ -20,6 +20,7 @@ export function readWorkspace(raw:string|null):Workspace{
     queue:Array.isArray(saved.queue)?saved.queue:[],
   }
 }
-export function entryScreen(workspace:Workspace,account:boolean){
+export function entryScreen(workspace:Workspace,account:boolean,newSignup=false){
+  if(account&&newSignup&&!workspace.onboarded)return 'onboarding'
   return workspace.onboarded||account?'capture':'welcome'
 }

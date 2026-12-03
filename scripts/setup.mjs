@@ -10,6 +10,7 @@ const inputs = {
   EXPO_PUBLIC_SUPABASE_URL:'Supabase project → Connect → Project URL.',
   EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY:'Supabase project → Connect → Publishable key.',
   EXPO_PUBLIC_PRO_MONTHLY_ID:'App Store Connect → Apps → Cart Menu → Subscriptions → monthly Product ID.',
+  EXPO_PUBLIC_PRO_ANNUAL_ID:'App Store Connect → Apps → Cart Menu → Subscriptions → yearly Product ID.',
   EXPO_PUBLIC_PRIVACY_URL:'Public HTTPS privacy policy URL.',
   EXPO_PUBLIC_TERMS_URL:'Public HTTPS terms URL.',
   EXPO_PUBLIC_SUPPORT_EMAIL:'Your public support inbox.',
