@@ -1,0 +1,12 @@
+node_modules/
+.expo/
+/ios/
+dist/
+.env*
+!.env.example
+*.p8
+*.mobileprovision
+*.p12
+supabase/.temp/
+
+.legal-owner.md

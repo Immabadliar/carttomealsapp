@@ -1,0 +1,63 @@
+{
+  "name": "cart-menu",
+  "version": "1.0.0",
+  "private": true,
+  "main": "expo-router/entry",
+  "scripts": {
+    "demo:ios": "node scripts/setup.mjs demo",
+    "ios": "node scripts/setup.mjs ios",
+    "setup:init": "node scripts/setup.mjs init",
+    "setup:check": "node scripts/setup.mjs check",
+    "backend:local": "node scripts/setup.mjs local",
+    "backend:deploy:dev": "node scripts/setup.mjs deploy",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint app core scripts tests",
+    "test": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test tests/*.test.ts",
+    "backend:serve": "node scripts/setup.mjs serve",
+    "setup:urls": "node scripts/setup.mjs urls",
+    "backend:check": "deno check supabase/functions/plans/index.ts supabase/functions/account/index.ts supabase/functions/billing-sync/index.ts supabase/functions/apple-notifications/index.ts",
+    "bundle:ios": "expo export --platform ios --output-dir dist",
+    "backend:deploy:production": "node scripts/setup.mjs deploy-production",
+    "billing:test-notification": "node scripts/apple-test.mjs",
+    "test:release": "node scripts/check-release.mjs"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "2.120.0",
+    "expo": "58.1.1",
+    "expo-apple-authentication": "58.0.3",
+    "expo-camera": "58.0.14",
+    "expo-constants": "58.0.16",
+    "expo-crypto": "58.0.9",
+    "expo-dev-client": "58.0.22",
+    "expo-file-system": "58.0.16",
+    "expo-font": "58.0.12",
+    "expo-iap": "6.7.2",
+    "expo-image-picker": "58.0.10",
+    "expo-linking": "58.0.17",
+    "expo-modules-core": "58.2.1",
+    "expo-router": "58.0.34",
+    "expo-secure-store": "58.0.3",
+    "expo-sqlite": "58.0.18",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "react-native": "0.88.1",
+    "react-native-safe-area-context": "5.11.1",
+    "react-native-screens": "4.30.1",
+    "react-native-url-polyfill": "4.0.0"
+  },
+  "devDependencies": {
+    "@apple/app-store-server-library": "3.1.0",
+    "@electric-sql/pglite": "0.6.1",
+    "@types/node": "22.20.7",
+    "@types/react": "19.3.3",
+    "deno": "2.9.6",
+    "eslint": "9.39.5",
+    "eslint-config-expo": "58.0.4",
+    "jose": "6.2.19",
+    "supabase": "3.5.0",
+    "typescript": "6.0.3"
+  },
+  "engines": {
+    "node": ">=22.15.0"
+  }
+}

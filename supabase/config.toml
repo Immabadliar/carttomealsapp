@@ -1,0 +1,34 @@
+project_id = "cart-menu"
+[api]
+enabled = true
+port = 54321
+schemas = ["public", "graphql_public"]
+[db]
+port = 54322
+major_version = 17
+[db.seed]
+enabled = false
+[auth]
+enable_anonymous_sign_ins = false
+enabled = true
+site_url = "cartmenu://auth/email"
+additional_redirect_urls = ["cartmenu://auth/email", "cartmenu://auth/reset"]
+[auth.email]
+enable_signup = true
+enable_confirmations = true
+otp_length = 6
+[auth.email.template.confirmation]
+subject = "Your Cart Menu verification code"
+content_path = "./supabase/templates/confirmation.html"
+[auth.email.template.recovery]
+subject = "Reset your Cart Menu password"
+content_path = "./supabase/templates/recovery.html"
+[functions.plans]
+verify_jwt = false
+[functions.account]
+verify_jwt = false
+[functions.billing-sync]
+verify_jwt = false
+[functions.apple-notifications]
+verify_jwt = false
+
